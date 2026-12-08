@@ -1,0 +1,55 @@
+name: CI Pipeline - Catalogo Documental DevOps
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate-build-test-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar archivo .env de ejemplo para validacion local en CI
+        run: cp .env.example .env
+
+      - name: Validar configuracion de compose.yaml
+        run: docker compose -f compose.yaml config
+
+      - name: Build de imagenes frontend y api
+        run: docker compose -f compose.yaml build
+
+      - name: Ejecutar pruebas unitarias de la API con pytest
+        run: |
+          docker compose -f compose.yaml run --rm --entrypoint "" api pytest -v
+
+      - name: Levantar servicios y probar endpoints /health y /api/documentos
+        run: |
+          docker compose -f compose.yaml up -d
+          for i in $(seq 1 20); do
+            if docker compose -f compose.yaml exec -T api python -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          docker compose -f compose.yaml exec -T api python -c "
+          import urllib.request, json
+          h = json.loads(urllib.request.urlopen('http://localhost:5000/health').read().decode())
+          assert h['status'] == 'ok'
+          d = json.loads(urllib.request.urlopen('http://localhost:5000/api/documentos').read().decode())
+          assert d['total'] >= 1
+          print('Pruebas de /health y /api/documentos OK')
+          "
+
+      - name: Deploy simulado (sin publicar en servidores externos)
+        run: |
+          echo "[SIMULACION DEPLOY] Verificando artefactos y configuracion lista para despliegue controlado."
+          echo "[SIMULACION DEPLOY] Comando objetivo en entorno destino: docker compose -f compose.yaml up -d --build"
+
+      - name: Detener entorno al finalizar pruebas en CI
+        if: always()
+        run: docker compose -f compose.yaml down -v

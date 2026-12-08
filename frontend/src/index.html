@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo Documental - Unidad Administrativa</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 2rem; background: #f4f6f9; color: #1f2937; }
+    .card { background: #fff; border-radius: 8px; padding: 1.25rem; margin-bottom: 1rem; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.85rem; background: #e0f2fe; color: #0369a1; }
+    .ok { background: #dcfce7; color: #166534; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+    th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #e5e7eb; }
+    select, button { padding: 0.45rem 0.75rem; border-radius: 6px; border: 1px solid #cbd5e1; }
+    button { background: #0f766e; color: #fff; border: none; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Portal Local de Consulta Documental</h1>
+
+  <div class="card">
+    <strong>Estado del Servicio API:</strong>
+    <span id="health-status" class="badge">Comprobando...</span>
+    <span id="health-detail" style="margin-left: 0.5rem; font-size: 0.9rem;"></span>
+  </div>
+
+  <div class="card">
+    <label for="filtro-categoria"><strong>Filtrar por categoría:</strong></label>
+    <select id="filtro-categoria">
+      <option value="">Todas</option>
+    </select>
+    <button id="btn-recargar" type="button">Actualizar</button>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Código</th>
+          <th>Título</th>
+          <th>Categoría</th>
+          <th>Versión</th>
+          <th>Actualizado</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-docs"></tbody>
+    </table>
+  </div>
+
+  <script>
+    async function cargarEstado() {
+      const badge = document.getElementById("health-status");
+      const detail = document.getElementById("health-detail");
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        badge.textContent = res.ok ? `ACTIVO (${data.status})` : "ERROR";
+        badge.className = res.ok ? "badge ok" : "badge";
+        detail.textContent = `Entorno: ${data.environment}`;
+      } catch (e) {
+        badge.textContent = "SIN CONEXIÓN";
+      }
+    }
+
+    async function cargarCategorias() {
+      const select = document.getElementById("filtro-categoria");
+      const actual = select.value;
+      const res = await fetch("/api/documentos");
+      const data = await res.json();
+      select.innerHTML = '<option value="">Todas</option>';
+      (data.categorias || []).forEach((cat) => {
+        const opt = document.createElement("option");
+        opt.value = cat;
+        opt.textContent = cat;
+        if (cat === actual) opt.selected = true;
+        select.appendChild(opt);
+      });
+    }
+
+    async function cargarDocumentos() {
+      const cat = document.getElementById("filtro-categoria").value;
+      const url = cat ? `/api/documentos?categoria=${encodeURIComponent(cat)}` : "/api/documentos";
+      const res = await fetch(url);
+      const data = await res.json();
+      const tbody = document.getElementById("tabla-docs");
+      tbody.innerHTML = "";
+      (data.documentos || []).forEach((doc) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${doc.id}</td>
+          <td>${doc.titulo}</td>
+          <td><span class="badge">${doc.categoria}</span></td>
+          <td>${doc.version}</td>
+          <td>${doc.actualizado}</td>
+          <td>${doc.estado}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById("filtro-categoria").addEventListener("change", cargarDocumentos);
+    document.getElementById("btn-recargar").addEventListener("click", async () => {
+      await cargarEstado();
+      await cargarCategorias();
+      await cargarDocumentos();
+    });
+
+    (async () => {
+      await cargarEstado();
+      await cargarCategorias();
+      await cargarDocumentos();
+    })();
+  </script>
+</body>
+</html>
